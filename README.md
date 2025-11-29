@@ -32,4 +32,5 @@
 <img width="863" height="627" alt="image" src="https://github.com/user-attachments/assets/eb1b5037-621c-4b49-afb4-9e11e7c1f082" />
 
 ## 포스터
-![6조_나만무_포스터_r1.pdf](https://github.com/user-attachments/files/23831210/6._._._r1.pdf)
+![1764384856032-26ed1722-8d98-4b55-93cc-2cb53556854f_1](https://github.com/user-attachments/assets/6b3743f3-c1a1-46d8-acff-26b1b988f770)
+
