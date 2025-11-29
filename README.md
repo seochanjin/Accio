@@ -17,16 +17,19 @@
 ### 팀원 소개
 <img width="1915" height="434" alt="image" src="https://github.com/user-attachments/assets/8117f972-c79e-43ff-8e2b-2ab8b63e0c54" />
 
+### 프로젝트 링크
+https://accio.life/
+
 ## 서비스 소개
 
 ### 자연어 기반 검색
-![화면 녹화 중 2025-11-29 120442](https://github.com/user-attachments/assets/08f4d095-6bb9-43f8-884d-a7c33348b9c2)
+![제목 없는 비디오 - Clipchamp로 제작](https://github.com/user-attachments/assets/74cd5d2f-843e-4fa8-b70d-4bdcd2bc1427)
 
 ### 상품 및 리뷰 분석
-![화면-녹화-중-2025-11-29-121540](https://github.com/user-attachments/assets/f61c4562-8324-4038-a9a5-d3faebcaf368)
+![제목 없는 비디오 - Clipchamp로 제작](https://github.com/user-attachments/assets/bbbe3cf1-d967-4ff9-8256-00c301fb1f70)
 
 ### 사용자 의도 파악 서비스
-![화면-녹화-중-2025-11-29-121540](https://github.com/user-attachments/assets/6cbfec73-a0c0-4a61-a925-8d42ba550d81)
+![제목 없는 비디오 - Clipchamp로 제작](https://github.com/user-attachments/assets/725da9cd-aadc-40c2-84eb-52f648f797b1)
 
 ## 아키텍쳐
 <img width="863" height="627" alt="image" src="https://github.com/user-attachments/assets/eb1b5037-621c-4b49-afb4-9e11e7c1f082" />
