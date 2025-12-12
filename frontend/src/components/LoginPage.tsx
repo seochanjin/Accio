@@ -9,8 +9,9 @@ import { Checkbox } from "./ui/checkbox";
 import { Input } from "./ui/input";
 import { Separator } from "./ui/separator";
 import axios from "axios";
+import { CartItem } from "../types"; // ✅ 타입 임포트 추가
 
-// const API_URL = (import.meta.env.VITE_API_URL as string) || "";
+// 동적 API URL 설정
 const getApiUrl = () => {
   const envUrl = import.meta.env.VITE_API_URL;
   if (envUrl) return envUrl;
@@ -18,6 +19,17 @@ const getApiUrl = () => {
   return `${window.location.protocol}//${hostname}:8000`;
 };
 const API_URL = getApiUrl();
+
+// ✅ [추가됨] 타입 가드 함수: 이 객체가 진짜 CartItem인지 검사합니다.
+// item is CartItem 구문은 TypeScript에게 "이 함수가 true면 얘는 CartItem이야"라고 알려줍니다.
+function isCartItem(item: any): item is CartItem {
+  return (
+    typeof item === "object" &&
+    item !== null &&
+    typeof item.productId === "string" && // 최소한 productId는 문자열이어야 함
+    typeof item.quantity === "number"     // 최소한 수량은 숫자여야 함
+  );
+}
 
 export function LoginPage() {
   const navigate = useNavigate();
@@ -36,7 +48,6 @@ export function LoginPage() {
     event.preventDefault();
     console.log("[LoginPage v2] 로그인 시도 시작");
 
-    // 에러 초기화
     setLoginError("");
 
     if (!email || !password) {
@@ -46,6 +57,7 @@ export function LoginPage() {
 
     setIsLoading(true);
     try {
+      // 1. 로그인 요청
       const response = await axios.post(
         `${API_URL}/api/auth/login`,
         {
@@ -54,58 +66,66 @@ export function LoginPage() {
           remember: rememberMe,
         },
         {
-          withCredentials: true, // 쿠키 전송을 위해 필요
-          timeout: 10000, // 10초 타임아웃
-          skipAuthRefresh: true, // 로그인은 인터셉터 건너뛰기
+          withCredentials: true,
+          timeout: 10000,
+          skipAuthRefresh: true,
         } as any
       );
 
       const user = response.data;
 
       // ============================================================
-      // 🛒 [추가됨] 장바구니 병합 로직 (비로그인 장바구니 -> 서버 전송)
+      // 🛒 [수정됨] 장바구니 병합 로직 (타입 안전성 강화 버전)
       // ============================================================
       try {
-        // useCart.ts에서 정한 키 이름("cart-storage")과 반드시 일치해야 합니다!
-        const localCartJson = localStorage.getItem("cart-storage");
+        const STORAGE_KEY = "cart-storage"; // useCart.ts와 키 이름 일치 확인
+        const localCartJson = localStorage.getItem(STORAGE_KEY);
 
         if (localCartJson) {
-          const localCart = JSON.parse(localCartJson);
+          try {
+            const parsedData = JSON.parse(localCartJson);
 
-          if (Array.isArray(localCart) && localCart.length > 0) {
-            console.log("🛒 로컬 장바구니 발견! 서버로 병합을 시도합니다.", localCart);
+            // 배열인지 확인
+            if (Array.isArray(parsedData) && parsedData.length > 0) {
+              
+              // ✅ [핵심] 이상한 데이터는 걸러내고, 유효한(CartItem) 것만 남깁니다.
+              const validItems = parsedData.filter(isCartItem);
 
-            // 백엔드 CartItemIn 스키마에 맞춰 데이터 변환
-            const mergePayload = {
-              items: localCart.map((item: any) => ({
-                productId: item.productId,
-                quantity: item.quantity,
-                selectedColor: item.selectedColor || null,
-                selectedSize: item.selectedSize || null,
-                // 스냅샷 정보가 있다면 포함 (없으면 null 처리됨)
-                priceSnapshot: item.priceSnapshot ?? item.product?.price,
-                nameSnapshot: item.nameSnapshot ?? item.product?.name,
-                imageSnapshot: item.imageSnapshot ?? item.product?.image,
-              })),
-            };
+              if (validItems.length > 0) {
+                console.log(`🛒 유효한 로컬 장바구니 아이템 ${validItems.length}개 발견`);
 
-            // 서버 병합 API 호출 (PUT /api/cart/)
-            await axios.put(`${API_URL}/api/cart`, mergePayload, {
-              withCredentials: true,
-            });
+                // 백엔드 전송용 데이터 변환
+                // 이제 item은 'any'가 아니라 확실한 'CartItem' 타입입니다.
+                const mergePayload = {
+                  items: validItems.map((item) => ({
+                    productId: item.productId,
+                    quantity: item.quantity,
+                    selectedColor: item.selectedColor || null,
+                    selectedSize: item.selectedSize || null,
+                    priceSnapshot: item.priceSnapshot ?? item.product?.price,
+                    nameSnapshot: item.nameSnapshot ?? item.product?.name,
+                    imageSnapshot: item.imageSnapshot ?? item.product?.image,
+                  })),
+                };
 
-            console.log("✅ 장바구니 병합 완료");
-            
-            // 병합 성공 후 로컬 스토리지는 비워줍니다. (중복 방지)
-            localStorage.removeItem("cart-storage");
+                // 서버 병합 API 호출
+                await axios.put(`${API_URL}/api/cart`, mergePayload, {
+                  withCredentials: true,
+                });
+
+                console.log("✅ 장바구니 병합 완료");
+                localStorage.removeItem(STORAGE_KEY);
+              } else {
+                console.warn("⚠️ 로컬 스토리지에 데이터는 있지만, 유효한 장바구니 형식이 아닙니다.");
+              }
+            }
+          } catch (jsonError) {
+            console.error("⚠️ 로컬 장바구니 JSON 파싱 실패:", jsonError);
           }
         }
       } catch (cartError) {
-        // 장바구니 병합이 실패하더라도 로그인은 유지되어야 하므로 에러만 찍고 넘어갑니다.
-        console.error("⚠️ 장바구니 병합 중 오류 발생:", cartError);
+        console.error("⚠️ 장바구니 병합 중 통신 오류:", cartError);
       }
-      // ============================================================
-      // [끝] 장바구니 로직 종료
       // ============================================================
 
       login({
@@ -129,21 +149,17 @@ export function LoginPage() {
       let errorMessage = "로그인에 실패했습니다.";
 
       if (error.response) {
-        // 서버가 응답을 반환한 경우
         errorMessage =
           error.response.data?.detail ||
           error.response.data?.message ||
           "아이디 또는 비밀번호가 올바르지 않습니다.";
       } else if (error.request) {
-        // 요청은 보냈지만 응답이 없는 경우
         errorMessage = "서버에 연결할 수 없습니다.";
       }
 
       setLoginError(errorMessage);
-      console.log("[LoginPage v2] 에러 메시지 설정:", errorMessage);
     } finally {
       setIsLoading(false);
-      console.log("[LoginPage v2] 로딩 상태 해제");
     }
   };
 
