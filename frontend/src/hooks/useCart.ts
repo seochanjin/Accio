@@ -7,32 +7,71 @@ import {
     cloneCart,
     mergeCartEntries,
     buildCartItemPayload,
-    mapServerCart // utils에 추가 필요 (아래 참고)
 } from "../utils/cartUtils";
 
-const API_URL = (import.meta.env.VITE_API_URL as string) || "";
+// const API_URL = (import.meta.env.VITE_API_URL as string) || "";
+const getApiUrl = () => {
+  const envUrl = import.meta.env.VITE_API_URL;
+  if (envUrl) return envUrl;
+  const hostname = window.location.hostname;
+  return `${window.location.protocol}//${hostname}:8000`;
+};
+const API_URL = getApiUrl();
 const withBase = (path: string) => (API_URL ? `${API_URL}${path}` : path);
 
+// ✅ 핵심 1: 키 이름 정의 (LoginPage.tsx와 맞춰야 함)
+const STORAGE_KEY = "cart-storage";
+
 export function useCart(user: User | null) {
-    const [cart, setCart] = useState<CartItem[]>([]);
-    const cartRef = useRef<CartItem[]>([]);
-    const guestCartRef = useRef<CartItem[]>([]);
+    // ✅ 핵심 2: 초기화 시 로컬 스토리지에서 불러오기
+    const [cart, setCart] = useState<CartItem[]>(() => {
+        if (typeof window === "undefined") return [];
+        try {
+            const saved = localStorage.getItem(STORAGE_KEY);
+            return saved ? JSON.parse(saved) : [];
+        } catch (error) {
+            console.error("로컬 스토리지 로드 실패", error);
+            return [];
+        }
+    });
 
+    const cartRef = useRef<CartItem[]>(cart);
+    
+    // ✅ 핵심 3: 로그아웃 감지를 위한 이전 유저 상태 기억
+    const prevUserRef = useRef<User | null>(user);
+
+    // ✅ 핵심 4: 저장 및 로그아웃 처리 로직
     useEffect(() => {
-        cartRef.current = cart;
-    }, [cart]);
+        const prevUser = prevUserRef.current;
+        const currentUser = user;
+        
+        cartRef.current = cart; // 항상 최신 카트 상태 유지
 
-    // 서버 매핑 로직 (내부 함수)
+        // [상황 A] 로그아웃 발생 (User가 있다가 없어짐) -> 장바구니 비우기
+        if (prevUser && !currentUser) {
+            console.log("👋 로그아웃 감지: 로컬 장바구니 청소");
+            setCart([]); 
+            localStorage.removeItem(STORAGE_KEY); 
+        } 
+        // [상황 B] 비로그인 상태에서 장바구니 변경됨 -> 로컬 스토리지에 저장
+        else if (!currentUser) {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(cart));
+        }
+
+        prevUserRef.current = currentUser;
+    }, [cart, user]);
+
+
+    // --- (아래는 기존 로직과 동일) ---
+
+    // 서버 매핑 로직
     const mapServerData = useCallback((serverItems: any[]) => {
-        // 기존 utils에 mapServerCart가 없다면 여기서 직접 구현하거나 utils에 추가해야 함.
-        // 안전하게 여기서 구현:
         const prevCart = cartRef.current;
         const productMap = new Map(
             prevCart.map((item) => [getCartKey(item), item.product])
         );
 
         return serverItems.map((item: any) => {
-            // 서버 데이터 구조에 따라 id/_id 처리
             const key = getCartKey({
                 productId: item.productId,
                 selectedColor: item.selectedColor,
@@ -62,48 +101,29 @@ export function useCart(user: User | null) {
         }
     }, [user, mapServerData]);
 
-    // 동기화 로직
+    // 로그인 시 서버 데이터 동기화
     useEffect(() => {
-        if (!user) {
-            if (cart.length > 0) guestCartRef.current = cloneCart(cart);
-            return;
-        }
+        if (!user) return;
 
         const syncCart = async () => {
             try {
                 const response = await axios.get(withBase("/api/cart/"), { withCredentials: true });
-                const serverCart = mapServerData(response.data.items || []);
-
-                let finalCart = serverCart;
-                const pendingUpload = guestCartRef.current;
-
-                if (pendingUpload.length > 0) {
-                    finalCart = mergeCartEntries(serverCart, pendingUpload);
-                    await axios.put(
-                        withBase("/api/cart/"),
-                        { items: finalCart.map(buildCartItemPayload) },
-                        { withCredentials: true }
-                    );
-                    const refreshed = await axios.get(withBase("/api/cart/"), { withCredentials: true });
-                    finalCart = mapServerData(refreshed.data.items || []);
-                    guestCartRef.current = [];
-                }
-                setCart(finalCart);
+                setCart(mapServerData(response.data.items || []));
             } catch (error) {
                 console.error("Cart sync error:", error);
-                toast.error("장바구니 동기화 실패");
             }
         };
         void syncCart();
-    }, [user]);
+    }, [user, mapServerData]);
 
     // 1. 추가
     const addToCart = useCallback(async (newItem: CartItem) => {
         setCart((prev) => mergeCartEntries(prev, [newItem]));
-        if (!user) return;
+        if (!user) return; // 비로그인은 위 useEffect가 알아서 저장함
+        
         try {
             await axios.post(withBase("/api/cart/items"), buildCartItemPayload(newItem), { withCredentials: true });
-            fetchCartFromServer();
+            // fetchCartFromServer(); // 필요시 주석 해제
         } catch {
             toast.error("저장 실패");
             fetchCartFromServer();
@@ -126,7 +146,7 @@ export function useCart(user: User | null) {
         }
     }, [user, fetchCartFromServer]);
 
-    // 3. 수량 변경 (Update) - 추가됨!
+    // 3. 수량 변경
     const updateCartItem = useCallback(async (index: number, quantity: number) => {
         if (quantity < 1) {
             removeFromCart(index);
@@ -150,7 +170,7 @@ export function useCart(user: User | null) {
         }
     }, [user, removeFromCart, fetchCartFromServer]);
 
-    // 4. 일괄 삭제 (Batch Delete) - 추가됨!
+    // 4. 일괄 삭제
     const removeItemsById = useCallback(async (ids: string[]) => {
         if (!ids.length) return;
         setCart((prev) => prev.filter((item) => !item.id || !ids.includes(item.id)));
@@ -158,7 +178,7 @@ export function useCart(user: User | null) {
         if (!user) return;
         try {
             await axios.post(withBase("/api/cart/items/delete-batch"), { item_ids: ids }, { withCredentials: true });
-            fetchCartFromServer(); // 확실한 동기화
+            fetchCartFromServer();
         } catch {
             toast.error("일괄 삭제 실패");
             fetchCartFromServer();

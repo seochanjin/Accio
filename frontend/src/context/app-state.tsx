@@ -41,7 +41,24 @@ interface AppStateValue {
 const AppStateContext = createContext<AppStateValue | undefined>(undefined);
 
 // 환경변수
-const API_URL = (import.meta.env.VITE_API_URL as string) || "";
+// const API_URL = (import.meta.env.VITE_API_URL as string) || "";
+// ✅ 수정된 코드
+// 설명: 현재 브라우저 주소창의 호스트명(localhost 또는 54.116...)을 그대로 가져옵니다.
+const getApiUrl = () => {
+  // 1. 만약 .env에 값이 명확히 있다면 그걸 우선 사용 (비상용)
+  const envUrl = import.meta.env.VITE_API_URL;
+  if (envUrl) return envUrl;
+
+  // 2. .env가 비어있다면? "현재 접속한 주소"를 기반으로 추측
+  // 예: 브라우저가 http://localhost:3000 이면 -> hostname은 'localhost'
+  // 예: 브라우저가 http://54.116.26.141:3000 이면 -> hostname은 '54.116.26.141'
+  const hostname = window.location.hostname;
+  
+  // 백엔드 포트는 8000번으로 고정되어 있다고 가정
+  return `${window.location.protocol}//${hostname}:8000`;
+};
+
+const API_URL = getApiUrl();
 const withBase = (path: string) => (API_URL ? `${API_URL}${path}` : path);
 
 export function AppStateProvider({ children }: { children: ReactNode }) {

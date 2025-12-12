@@ -10,7 +10,14 @@ import { Input } from "./ui/input";
 import { Separator } from "./ui/separator";
 import axios from "axios";
 
-const API_URL = (import.meta.env.VITE_API_URL as string) || "";
+// const API_URL = (import.meta.env.VITE_API_URL as string) || "";
+const getApiUrl = () => {
+  const envUrl = import.meta.env.VITE_API_URL;
+  if (envUrl) return envUrl;
+  const hostname = window.location.hostname;
+  return `${window.location.protocol}//${hostname}:8000`;
+};
+const API_URL = getApiUrl();
 
 export function LoginPage() {
   const navigate = useNavigate();
@@ -54,6 +61,52 @@ export function LoginPage() {
       );
 
       const user = response.data;
+
+      // ============================================================
+      // 🛒 [추가됨] 장바구니 병합 로직 (비로그인 장바구니 -> 서버 전송)
+      // ============================================================
+      try {
+        // useCart.ts에서 정한 키 이름("cart-storage")과 반드시 일치해야 합니다!
+        const localCartJson = localStorage.getItem("cart-storage");
+
+        if (localCartJson) {
+          const localCart = JSON.parse(localCartJson);
+
+          if (Array.isArray(localCart) && localCart.length > 0) {
+            console.log("🛒 로컬 장바구니 발견! 서버로 병합을 시도합니다.", localCart);
+
+            // 백엔드 CartItemIn 스키마에 맞춰 데이터 변환
+            const mergePayload = {
+              items: localCart.map((item: any) => ({
+                productId: item.productId,
+                quantity: item.quantity,
+                selectedColor: item.selectedColor || null,
+                selectedSize: item.selectedSize || null,
+                // 스냅샷 정보가 있다면 포함 (없으면 null 처리됨)
+                priceSnapshot: item.priceSnapshot ?? item.product?.price,
+                nameSnapshot: item.nameSnapshot ?? item.product?.name,
+                imageSnapshot: item.imageSnapshot ?? item.product?.image,
+              })),
+            };
+
+            // 서버 병합 API 호출 (PUT /api/cart/)
+            await axios.put(`${API_URL}/api/cart`, mergePayload, {
+              withCredentials: true,
+            });
+
+            console.log("✅ 장바구니 병합 완료");
+            
+            // 병합 성공 후 로컬 스토리지는 비워줍니다. (중복 방지)
+            localStorage.removeItem("cart-storage");
+          }
+        }
+      } catch (cartError) {
+        // 장바구니 병합이 실패하더라도 로그인은 유지되어야 하므로 에러만 찍고 넘어갑니다.
+        console.error("⚠️ 장바구니 병합 중 오류 발생:", cartError);
+      }
+      // ============================================================
+      // [끝] 장바구니 로직 종료
+      // ============================================================
 
       login({
         id: user._id,
